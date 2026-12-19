@@ -26,21 +26,34 @@ jobs:
       - name: Build EXE with PyInstaller
         shell: pwsh
         run: |
-          $spec = Get-ChildItem -Recurse -Filter "ModeerA3maly.spec" | Select-Object -First 1
-          if ($spec) {
-            Set-Location $spec.DirectoryName
-            pyinstaller --noconfirm --clean ModeerA3maly.spec
-          } else {
-            $main = Get-ChildItem -Recurse -Filter "main.py" | Select-Object -First 1
-            if (-not $main) {
-              throw "لم يتم العثور على ملف main.py في المستودع. يرجى التأكد من رفع ملفات المشروع."
-            }
-            Set-Location $main.DirectoryName
-            pyinstaller --noconfirm --clean --windowed --name ModeerA3maly --add-data "database/schema.sql;database" main.py
+          $main = Get-ChildItem -Recurse -Filter "main.py" | Select-Object -First 1
+          if (-not $main) {
+            throw "لم يتم العثور على main.py في المستودع."
           }
+          $projDir = $main.DirectoryName
+          Set-Location $projDir
+
+          $schema = Join-Path $projDir "database\schema.sql"
+          if (-not (Test-Path $schema)) {
+            throw "الملف database\schema.sql غير موجود داخل $projDir. تأكد من رفع مجلد database بالكامل."
+          }
+
+          $assetsDir = Join-Path $projDir "assets"
+          $addArgs = @("--noconfirm", "--clean", "--windowed", "--name", "ModeerA3maly", "--add-data", "database\schema.sql;database")
+          if (Test-Path $assetsDir) {
+            $addArgs += @("--add-data", "assets;assets")
+          }
+          $addArgs += "main.py"
+
+          pyinstaller @addArgs
+
+          $outDir = Join-Path $env:RUNNER_TEMP "ModeerA3maly_dist"
+          if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+          Copy-Item -Recurse -Force (Join-Path $projDir "dist\ModeerA3maly") $outDir
+          "OUT_DIR=$outDir" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload Windows EXE Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ModeerA3maly-Windows
-          path: "**/dist/ModeerA3maly/"
+          path: ${{ env.OUT_DIR }}
