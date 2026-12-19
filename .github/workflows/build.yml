@@ -8,18 +8,58 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install pyinstaller PySide6 reportlab arabic-reshaper python-bidi
-      - shell: pwsh
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if (Test-Path requirements.txt) { pip install -r requirements.txt }
+          pip install pyinstaller PySide6 reportlab arabic-reshaper python-bidi
+
+      - name: Build EXE
+        shell: pwsh
         run: |
           $main = Get-ChildItem -Recurse -Filter main.py | Select-Object -First 1
-          Set-Location $main.DirectoryName
-          pyinstaller --noconfirm --clean --windowed --name ModeerA3maly main.py
-      - uses: actions/upload-artifact@v4
+          if (-not $main) { throw "main.py not found" }
+          $projDir = $main.DirectoryName
+          Set-Location $projDir
+
+          $argsList = @(
+            "--noconfirm", "--clean", "--windowed",
+            "--name", "ModeerA3maly",
+            "--paths", "."
+          )
+
+          $folders = @("database", "ui", "services", "models", "utils", "core", "assets")
+          foreach ($f in $folders) {
+            if (Test-Path $f) {
+              $argsList += @("--add-data", "$f;$f")
+            }
+          }
+
+          Get-ChildItem -Directory | ForEach-Object {
+            $name = $_.Name
+            if ($name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv") -and ($folders -notcontains $name)) {
+              $argsList += @("--add-data", "$name;$name")
+            }
+          }
+
+          $argsList += @(
+            "--collect-submodules", "database",
+            "--hidden-import", "sqlite3",
+            "main.py"
+          )
+
+          pyinstaller @argsList
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
         with:
           name: ModeerA3maly-Windows
           path: "**/dist/ModeerA3maly/"
