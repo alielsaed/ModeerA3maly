@@ -30,10 +30,9 @@ jobs:
           $projDir = $main.DirectoryName
           Set-Location $projDir
 
-          # احذف أي spec قديم عشان PyInstaller ميرجعش لمساراته الغلط
           Get-ChildItem -Filter "*.spec" | Remove-Item -Force -ErrorAction SilentlyContinue
 
-          # أنشئ __init__.py في المجلدات الفرعية لو ناقص عشان Python يعتبرها حزم
+          # تأكد من وجود __init__.py في الحزم المحلية
           foreach ($pkg in @("database", "ui", "services", "models", "utils", "core")) {
             if (Test-Path $pkg) {
               $init = Join-Path $pkg "__init__.py"
@@ -41,12 +40,30 @@ jobs:
             }
           }
 
+          # اجمع كل ملفات .py داخل الحزم المحلية كـ hidden-import
+          $hidden = @("--hidden-import", "sqlite3")
+          foreach ($pkg in @("database", "ui", "services", "models", "utils", "core")) {
+            if (Test-Path $pkg) {
+              $hidden += @("--hidden-import", $pkg)
+              Get-ChildItem -Path $pkg -Recurse -Filter "*.py" | ForEach-Object {
+                $rel = $_.FullName.Substring($projDir.Length + 1)
+                $mod = ($rel -replace '\.py$', '') -replace '[\\/]', '.'
+                if ($mod -notmatch '__init__$') {
+                  $hidden += @("--hidden-import", $mod)
+                }
+              }
+            }
+          }
+
           $argsList = @(
             "--noconfirm", "--clean", "--windowed",
             "--name", "ModeerA3maly",
-            "--paths", ".",
-            "--hidden-import", "sqlite3"
-          )
+            "--paths", "."
+          ) + $hidden
+
+          if (Test-Path "hook_paths.py") {
+            $argsList += @("--runtime-hook", "hook_paths.py")
+          }
 
           Get-ChildItem -Directory | ForEach-Object {
             $name = $_.Name
@@ -57,12 +74,6 @@ jobs:
 
           $argsList += "main.py"
           pyinstaller @argsList
-
-          # تأكد إن مجلد database موجود جنب الـ exe أو جوه _internal كاحتياط
-          $distDir = Join-Path $projDir "dist\ModeerA3maly"
-          if ((Test-Path "database") -and -not (Test-Path (Join-Path $distDir "database"))) {
-            Copy-Item -Recurse -Force "database" (Join-Path $distDir "database")
-          }
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
