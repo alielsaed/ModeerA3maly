@@ -22,58 +22,55 @@ jobs:
           if (Test-Path requirements.txt) { pip install -r requirements.txt }
           pip install pyinstaller PySide6 reportlab arabic-reshaper python-bidi
 
-      - name: Build EXE
+      - name: Inspect structure and Build EXE
         shell: pwsh
         run: |
+          Write-Host "=== ROOT ==="
+          Get-ChildItem -Force | Select-Object Name, PSIsContainer
+
           $main = Get-ChildItem -Recurse -Filter main.py | Select-Object -First 1
           if (-not $main) { throw "main.py not found" }
           $projDir = $main.DirectoryName
+          Write-Host "PROJ_DIR: $projDir"
           Set-Location $projDir
+
+          Write-Host "=== PROJ_DIR ITEMS ==="
+          Get-ChildItem -Force | Select-Object Name, PSIsContainer
+
+          # اجمع كل المجلدات التي تحتوي على ملفات .py كـ --paths
+          $pathArgs = @("--paths", $projDir)
+          Get-ChildItem -Directory | ForEach-Object {
+            if ($_.Name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv")) {
+              $pathArgs += @("--paths", $_.FullName)
+            }
+          }
+
+          # أضف ملفات المشروع كـ datas داخل نفس الاسم
+          $dataArgs = @()
+          Get-ChildItem -Directory | ForEach-Object {
+            if ($_.Name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv")) {
+              $dataArgs += @("--add-data", "$($_.FullName);$($_.Name)")
+            }
+          }
+
+          # اجمع كل ملفات .py الفرعية كـ hidden-import
+          $hiddenArgs = @("--hidden-import", "sqlite3")
+          Get-ChildItem -Recurse -Filter "*.py" | ForEach-Object {
+            $rel = $_.FullName.Substring($projDir.Length + 1)
+            $mod = ($rel -replace '\.py$', '') -replace '[\\/]', '.'
+            if ($mod -ne "main" -and $mod -notmatch '__init__$') {
+              $hiddenArgs += @("--hidden-import", $mod)
+            }
+          }
 
           Get-ChildItem -Filter "*.spec" | Remove-Item -Force -ErrorAction SilentlyContinue
 
-          # تأكد من وجود __init__.py في الحزم المحلية
-          foreach ($pkg in @("database", "ui", "services", "models", "utils", "core")) {
-            if (Test-Path $pkg) {
-              $init = Join-Path $pkg "__init__.py"
-              if (-not (Test-Path $init)) { "" | Out-File -Encoding utf8 $init }
-            }
-          }
-
-          # اجمع كل ملفات .py داخل الحزم المحلية كـ hidden-import
-          $hidden = @("--hidden-import", "sqlite3")
-          foreach ($pkg in @("database", "ui", "services", "models", "utils", "core")) {
-            if (Test-Path $pkg) {
-              $hidden += @("--hidden-import", $pkg)
-              Get-ChildItem -Path $pkg -Recurse -Filter "*.py" | ForEach-Object {
-                $rel = $_.FullName.Substring($projDir.Length + 1)
-                $mod = ($rel -replace '\.py$', '') -replace '[\\/]', '.'
-                if ($mod -notmatch '__init__$') {
-                  $hidden += @("--hidden-import", $mod)
-                }
-              }
-            }
-          }
-
-          $argsList = @(
+          $cmd = @(
             "--noconfirm", "--clean", "--windowed",
-            "--name", "ModeerA3maly",
-            "--paths", "."
-          ) + $hidden
+            "--name", "ModeerA3maly"
+          ) + $pathArgs + $dataArgs + $hiddenArgs + @($main.FullName)
 
-          if (Test-Path "hook_paths.py") {
-            $argsList += @("--runtime-hook", "hook_paths.py")
-          }
-
-          Get-ChildItem -Directory | ForEach-Object {
-            $name = $_.Name
-            if ($name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv")) {
-              $argsList += @("--add-data", "$name;$name")
-            }
-          }
-
-          $argsList += "main.py"
-          pyinstaller @argsList
+          pyinstaller @cmd
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
