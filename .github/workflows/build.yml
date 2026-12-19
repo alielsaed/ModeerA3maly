@@ -42,46 +42,8 @@ jobs:
             if ($foundSchema) {
               Copy-Item -Force $foundSchema.FullName $schema
             } else {
-              Write-Warning "لم يتم العثور على database/schema.sql في المستودع؛ سيتم إنشاء مخطط افتراضي مؤقت للبناء."
-              @'
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS clients (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    monthly_fee REAL DEFAULT 0,
-    subscription_status TEXT DEFAULT 'نشط',
-    payment_status TEXT DEFAULT 'غير مدفوع',
-    start_date TEXT,
-    next_renewal_date TEXT
-);
-CREATE TABLE IF NOT EXISTS financial_transactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tx_type TEXT NOT NULL,
-    category TEXT,
-    client_id INTEGER,
-    project_ref TEXT,
-    tx_date TEXT NOT NULL,
-    amount REAL NOT NULL,
-    payment_method TEXT,
-    description TEXT
-);
-CREATE TABLE IF NOT EXISTS invoices (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    invoice_number TEXT NOT NULL,
-    client_id INTEGER,
-    client_name_snapshot TEXT NOT NULL,
-    issue_date TEXT NOT NULL,
-    total_amount REAL NOT NULL,
-    payment_status TEXT NOT NULL,
-    notes TEXT
-);
-CREATE TABLE IF NOT EXISTS invoice_items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    invoice_id INTEGER NOT NULL,
-    description TEXT NOT NULL,
-    amount REAL NOT NULL
-);
-'@ | Set-Content -Encoding UTF8 $schema
+              Write-Warning "لم يتم العثور على database/schema.sql؛ سيتم إنشاء مخطط افتراضي مؤقت للبناء."
+              python -c "import pathlib; p = pathlib.Path('database/schema.sql'); p.write_text('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);\nCREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, monthly_fee REAL DEFAULT 0, subscription_status TEXT DEFAULT \"نشط\", payment_status TEXT DEFAULT \"غير مدفوع\", start_date TEXT, next_renewal_date TEXT);\nCREATE TABLE IF NOT EXISTS financial_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, tx_type TEXT NOT NULL, category TEXT, client_id INTEGER, project_ref TEXT, tx_date TEXT NOT NULL, amount REAL NOT NULL, payment_method TEXT, description TEXT);\nCREATE TABLE IF NOT EXISTS invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_number TEXT NOT NULL, client_id INTEGER, client_name_snapshot TEXT NOT NULL, issue_date TEXT NOT NULL, total_amount REAL NOT NULL, payment_status TEXT NOT NULL, notes TEXT);\nCREATE TABLE IF NOT EXISTS invoice_items (id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL, description TEXT NOT NULL, amount REAL NOT NULL);\n', encoding='utf-8')"
             }
           }
 
