@@ -37,40 +37,32 @@ jobs:
           Write-Host "=== PROJ_DIR ITEMS ==="
           Get-ChildItem -Force | Select-Object Name, PSIsContainer
 
-          # اجمع كل المجلدات التي تحتوي على ملفات .py كـ --paths
-          $pathArgs = @("--paths", $projDir)
-          Get-ChildItem -Directory | ForEach-Object {
-            if ($_.Name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv")) {
-              $pathArgs += @("--paths", $_.FullName)
-            }
-          }
-
-          # أضف ملفات المشروع كـ datas داخل نفس الاسم
-          $dataArgs = @()
-          Get-ChildItem -Directory | ForEach-Object {
-            if ($_.Name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv")) {
-              $dataArgs += @("--add-data", "$($_.FullName);$($_.Name)")
-            }
-          }
-
-          # اجمع كل ملفات .py الفرعية كـ hidden-import
-          $hiddenArgs = @("--hidden-import", "sqlite3")
-          Get-ChildItem -Recurse -Filter "*.py" | ForEach-Object {
-            $rel = $_.FullName.Substring($projDir.Length + 1)
-            $mod = ($rel -replace '\.py$', '') -replace '[\\/]', '.'
-            if ($mod -ne "main" -and $mod -notmatch '__init__$') {
-              $hiddenArgs += @("--hidden-import", $mod)
-            }
-          }
-
           Get-ChildItem -Filter "*.spec" | Remove-Item -Force -ErrorAction SilentlyContinue
 
-          $cmd = @(
-            "--noconfirm", "--clean", "--windowed",
-            "--name", "ModeerA3maly"
-          ) + $pathArgs + $dataArgs + $hiddenArgs + @($main.FullName)
+          $argsList = @(
+            "--noconfirm",
+            "--clean",
+            "--windowed",
+            "--name", "ModeerA3maly",
+            "--paths", $projDir,
+            "--hidden-import", "sqlite3"
+          )
 
-          pyinstaller @cmd
+          foreach ($pkg in @("database", "ui", "services", "models", "utils", "core")) {
+            if (Test-Path $pkg) {
+              $argsList += @("--collect-all", $pkg)
+            }
+          }
+
+          Get-ChildItem -Directory | ForEach-Object {
+            $name = $_.Name
+            if ($name -notin @("build", "dist", "__pycache__", ".git", ".github", "venv", ".venv", "database", "ui", "services", "models", "utils", "core")) {
+              $argsList += @("--add-data", "$($_.FullName);$name")
+            }
+          }
+
+          $argsList += $main.FullName
+          pyinstaller @argsList
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
